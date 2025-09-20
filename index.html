@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman Game | Guess the Word</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <style>
+        .hangman-drawing {
+            position: relative;
+            width: 200px;
+            height: 250px;
+            margin: 0 auto;
+        }
+        .hangman-part {
+            position: absolute;
+            background-color: #4B5563;
+            display: none;
+        }
+        .letter-tile {
+            transition: all 0.3s ease;
+        }
+        .letter-tile:hover:not(.correct):not(.wrong) {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .keyboard-key {
+            transition: all 0.2s ease;
+        }
+        .keyboard-key:hover:not(.used) {
+            transform: scale(1.1);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        #game-container {
+            background: linear-gradient(135deg, #F9FAFB 0%, #E5E7EB 100%);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen">
+    <div id="game-container" class="max-w-4xl mx-auto p-6 rounded-2xl shadow-xl my-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">Hangman Game</h1>
+            <p class="text-gray-600">Guess the hidden word before the man gets hanged!</p>
+        </header>
+
+        <div class="flex flex-col md:flex-row gap-8">
+            <!-- Hangman Drawing -->
+            <div class="md:w-1/2 flex flex-col items-center">
+                <div class="hangman-drawing mb-6">
+                    <!-- Gallows -->
+                    <div class="w-full h-2 bg-gray-700 rounded absolute bottom-0"></div>
+                    <div class="w-2 h-64 bg-gray-700 rounded absolute left-1/4"></div>
+                    <div class="w-32 h-2 bg-gray-700 rounded absolute top-0 left-1/4"></div>
+                    <div class="w-2 h-12 bg-gray-700 rounded absolute top-0 right-1/4"></div>
+                    
+                    <!-- Hangman Parts -->
+                    <div id="head" class="hangman-part rounded-full w-12 h-12 border-4 border-gray-700 top-12 right-1/4 -mr-6"></div>
+                    <div id="body" class="hangman-part w-2 h-20 top-24 right-1/4 -mr-1"></div>
+                    <div id="left-arm" class="hangman-part w-2 h-12 -rotate-45 origin-top top-24 right-1/4 -mr-1"></div>
+                    <div id="right-arm" class="hangman-part w-2 h-12 rotate-45 origin-top top-24 right-1/4 -mr-1"></div>
+                    <div id="left-leg" class="hangman-part w-2 h-12 -rotate-45 origin-top top-44 right-1/4 -mr-1"></div>
+                    <div id="right-leg" class="hangman-part w-2 h-12 rotate-45 origin-top top-44 right-1/4 -mr-1"></div>
+                </div>
+
+                <div class="text-center">
+                    <div class="text-xl font-semibold text-gray-700 mb-2">Wrong Guesses: <span id="wrong-guesses" class="text-red-500">0</span>/6</div>
+                    <div id="hint" class="text-gray-500 italic mb-4">Hint: The word is related to technology</div>
+                </div>
+            </div>
+
+            <!-- Game Area -->
+            <div class="md:w-1/2">
+                <div class="mb-8">
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4">Guess the Word:</h2>
+                    <div id="word-display" class="flex gap-2 justify-center flex-wrap mb-8">
+                        <!-- Letters will appear here -->
+                    </div>
+                </div>
+
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-4">Available Letters:</h2>
+                    <div id="keyboard" class="grid grid-cols-7 gap-2">
+                        <!-- Keyboard will appear here -->
+                    </div>
+                </div>
+
+                <div class="mt-8 flex justify-center gap-4">
+                    <button id="new-game-btn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center gap-2">
+                        <i data-feather="refresh-cw" class="w-4 h-4"></i> New Game
+                    </button>
+                    <button id="hint-btn" class="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition flex items-center gap-2">
+                        <i data-feather="help-circle" class="w-4 h-4"></i> Get Hint
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden">
+        <div class="bg-white p-8 rounded-xl max-w-md w-full text-center">
+            <h2 id="result-title" class="text-2xl font-bold mb-4"></h2>
+            <p id="result-word" class="text-xl mb-6"></p>
+            <button id="play-again-btn" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        const words = [
+            { word: "javascript", hint: "A programming language used for web development" },
+            { word: "react", hint: "A popular JavaScript library for building user interfaces" },
+            { word: "algorithm", hint: "A step-by-step procedure for calculations" },
+            { word: "database", hint: "An organized collection of data" },
+            { word: "function", hint: "A block of code designed to perform a particular task" },
+            { word: "variable", hint: "A container for storing data values" },
+            { word: "browser", hint: "Software used to access the internet" },
+            { word: "framework", hint: "A platform for developing software applications" },
+            { word: "responsive", hint: "Design that works on any device size" },
+            { word: "developer", hint: "A person who writes computer programs" }
+        ];
+        
+        let selectedWord = "";
+        let selectedHint = "";
+        let guessedLetters = [];
+        let wrongGuesses = 0;
+        const maxWrongGuesses = 6;
+
+        // DOM elements
+        const wordDisplay = document.getElementById('word-display');
+        const keyboard = document.getElementById('keyboard');
+        const wrongGuessesDisplay = document.getElementById('wrong-guesses');
+        const hintDisplay = document.getElementById('hint');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const resultTitle = document.getElementById('result-title');
+        const resultWord = document.getElementById('result-word');
+        const newGameBtn = document.getElementById('new-game-btn');
+        const hintBtn = document.getElementById('hint-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+
+        // Initialize game
+        function initGame() {
+            // Select random word
+            const randomIndex = Math.floor(Math.random() * words.length);
+            selectedWord = words[randomIndex].word;
+            selectedHint = words[randomIndex].hint;
+            
+            // Reset game state
+            guessedLetters = [];
+            wrongGuesses = 0;
+            wrongGuessesDisplay.textContent = wrongGuesses;
+            hintDisplay.textContent = `Hint: ${selectedHint}`;
+            
+            // Hide all hangman parts
+            document.querySelectorAll('.hangman-part').forEach(part => {
+                part.style.display = 'none';
+            });
+            
+            // Create word display
+            wordDisplay.innerHTML = '';
+            for (let i = 0; i < selectedWord.length; i++) {
+                const letterTile = document.createElement('div');
+                letterTile.className = 'letter-tile w-10 h-10 border-b-4 border-gray-700 flex items-center justify-center text-2xl font-bold text-gray-800';
+                letterTile.dataset.letter = selectedWord[i];
+                wordDisplay.appendChild(letterTile);
+            }
+            
+            // Create keyboard
+            keyboard.innerHTML = '';
+            for (let i = 97; i <= 122; i++) {
+                const letter = String.fromCharCode(i);
+                const key = document.createElement('button');
+                key.className = 'keyboard-key bg-white text-gray-800 font-bold py-2 rounded-lg shadow';
+                key.textContent = letter;
+                key.dataset.letter = letter;
+                key.addEventListener('click', () => handleGuess(letter));
+                keyboard.appendChild(key);
+            }
+            
+            // Hide game over modal
+            gameOverModal.classList.add('hidden');
+        }
+
+        // Handle letter guess
+        function handleGuess(letter) {
+            if (guessedLetters.includes(letter)) return;
+            
+            guessedLetters.push(letter);
+            const key = document.querySelector(`.keyboard-key[data-letter="${letter}"]`);
+            key.classList.add('used', 'bg-gray-200', 'text-gray-400');
+            key.classList.remove('hover:scale-110');
+            
+            if (selectedWord.includes(letter)) {
+                // Correct guess
+                document.querySelectorAll(`.letter-tile[data-letter="${letter}"]`).forEach(tile => {
+                    tile.textContent = letter;
+                    tile.classList.add('correct', 'text-green-600');
+                });
+                
+                // Check if player won
+                if (checkWin()) {
+                    endGame(true);
+                }
+            } else {
+                // Wrong guess
+                wrongGuesses++;
+                wrongGuessesDisplay.textContent = wrongGuesses;
+                
+                // Show hangman part
+                const hangmanParts = ['head', 'body', 'left-arm', 'right-arm', 'left-leg', 'right-leg'];
+                document.getElementById(hangmanParts[wrongGuesses - 1]).style.display = 'block';
+                
+                // Check if player lost
+                if (wrongGuesses >= maxWrongGuesses) {
+                    endGame(false);
+                }
+            }
+        }
+
+        // Check if player won
+        function checkWin() {
+            return Array.from(document.querySelectorAll('.letter-tile')).every(tile => 
+                tile.textContent === tile.dataset.letter
+            );
+        }
+
+        // End game
+        function endGame(isWin) {
+            if (isWin) {
+                resultTitle.textContent = 'You Won!';
+                resultTitle.className = 'text-2xl font-bold mb-4 text-green-600';
+                resultWord.textContent = `The word was: ${selectedWord}`;
+            } else {
+                resultTitle.textContent = 'Game Over';
+                resultTitle.className = 'text-2xl font-bold mb-4 text-red-600';
+                resultWord.textContent = `The word was: ${selectedWord}`;
+                
+                // Reveal all letters
+                document.querySelectorAll('.letter-tile').forEach(tile => {
+                    tile.textContent = tile.dataset.letter;
+                    tile.classList.add('wrong', 'text-red-500');
+                });
+            }
+            
+            gameOverModal.classList.remove('hidden');
+        }
+
+        // Event listeners
+        newGameBtn.addEventListener('click', initGame);
+        hintBtn.addEventListener('click', () => {
+            hintDisplay.classList.toggle('hidden');
+        });
+        playAgainBtn.addEventListener('click', () => {
+            gameOverModal.classList.add('hidden');
+            initGame();
+        });
+
+        // Keyboard support
+        document.addEventListener('keydown', (e) => {
+            if (/^[a-z]$/.test(e.key)) {
+                handleGuess(e.key);
+            }
+        });
+
+        // Initialize game on load
+        document.addEventListener('DOMContentLoaded', () => {
+            initGame();
+            feather.replace();
+            AOS.init();
+        });
+    </script>
+</body>
+</html>
